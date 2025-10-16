@@ -1,0 +1,76 @@
+import { DevvitContext } from '../lib/devvit.js';
+import { listPrefixes, submissionCodec, Submission } from '../storage/schema.js';
+
+export type GallerySort = 'newest' | 'most_upvoted' | 'mod_picks';
+
+export interface GalleryFilters {
+  sort?: GallerySort;
+  badgeId?: string;
+}
+
+export interface GalleryPage {
+  entries: Submission[];
+  page: number;
+  pageSize: number;
+  total: number;
+  hasNextPage: boolean;
+}
+
+const sortEntries = (entries: Submission[], sort: GallerySort): Submission[] => {
+  if (sort === 'most_upvoted') {
+    return [...entries].sort((a, b) => b.upvotes - a.upvotes || compareDate(b.createdAt, a.createdAt));
+  }
+  if (sort === 'mod_picks') {
+    return [...entries].sort((a, b) => {
+      const aPick = (a.moderatorNote ?? '').toLowerCase().includes('pick');
+      const bPick = (b.moderatorNote ?? '').toLowerCase().includes('pick');
+      if (aPick === bPick) {
+        return compareDate(b.createdAt, a.createdAt);
+      }
+      return aPick ? -1 : 1;
+    });
+  }
+  return [...entries].sort((a, b) => compareDate(b.createdAt, a.createdAt));
+};
+
+const compareDate = (a: string, b: string): number => new Date(a).getTime() - new Date(b).getTime();
+
+export const getGalleryPage = async (
+  ctx: DevvitContext,
+  questId: string,
+  subredditName: string,
+  options: { page?: number; pageSize?: number; filters?: GalleryFilters } = {},
+): Promise<GalleryPage> => {
+  const { page = 1, pageSize = 12, filters } = options;
+  const rows = await ctx.storage.list(listPrefixes.submissions(subredditName, questId));
+  const approvedEntries = rows
+    .map((row) => submissionCodec.decode(row.value))
+    .filter((submission) => submission.status === 'approved');
+
+  const filtered = filters?.badgeId
+    ? approvedEntries.filter((entry) => entry.badgeIds.includes(filters.badgeId!))
+    : approvedEntries;
+
+  const sorted = sortEntries(filtered, filters?.sort ?? 'newest');
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  return {
+    entries: sorted.slice(start, end),
+    page,
+    pageSize,
+    total: sorted.length,
+    hasNextPage: end < sorted.length,
+  };
+};
+
+export const buildGalleryCard = (submission: Submission) => {
+  return {
+    title: submission.title,
+    image: submission.image,
+    authorId: submission.authorId,
+    description: submission.description,
+    badgeIds: submission.badgeIds,
+    upvotes: submission.upvotes,
+    shareLink: `https://reddit.com/r/${submission.subredditName}/comments/${submission.submissionId}`,
+  };
+};

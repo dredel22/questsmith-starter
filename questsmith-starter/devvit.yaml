@@ -1,0 +1,19 @@
+name: questsmith
+version: 0.0.1
+entrypoint: dist/index.js
+permissions:
+  - posts:read
+  - posts:write
+  - comments:read
+  - comments:write
+  - users:read
+  - schedule:write
+  - assets:write
+  - wiki:read
+  - wiki:write
+  - modmail:read
+  - modmail:write
+  - structuredstyles:write
+  - widgets:write
+kvStores:
+  - default
